@@ -1,0 +1,6 @@
+{
+  "name": "HealthCare AI",
+  "description": "Futuristic 3D intelligent personal healthcare command centre integrating smartwatch monitoring, AI medical report analysis, nutrition guidance, prescriptions, and emergency assistance.",
+  "requestFramePermissions": ["geolocation", "microphone"],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

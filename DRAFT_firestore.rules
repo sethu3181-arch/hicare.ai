@@ -1,0 +1,584 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global Safety Net: Default Deny
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Security Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isEmailVerified() {
+      return request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && isEmailVerified() && isValidId(uid) && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function hasParentPatient(uid) {
+      return exists(/databases/$(database)/documents/patients/$(uid));
+    }
+
+    function isBoundedString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isBoundedStringList(val, maxItems, maxItemLen) {
+      return val is list && val.size() <= maxItems && (val.size() == 0 || (val[0] is string && val[0].size() <= maxItemLen));
+    }
+
+    // Entity Validators
+    function isValidPatientProfile(data, uid) {
+      return data.keys().hasAll(['uid', 'patientId', 'fullName', 'email', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'patientId', 'fullName', 'email', 'phone', 'dob', 'age',
+          'heightCm', 'weightKg', 'bloodGroup', 'allergies', 'existingConditions',
+          'previousSurgeries', 'dailyActivities', 'emergencyContactName',
+          'emergencyContactPhone', 'targetRestingHrMin', 'targetRestingHrMax',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isBoundedString(data.patientId, 4, 32)
+        && data.patientId.matches('^HC-[A-Z0-9\\-]+$')
+        && isBoundedString(data.fullName, 1, 120)
+        && isBoundedString(data.email, 3, 160)
+        && (!('phone' in data) || isBoundedString(data.phone, 0, 40))
+        && (!('dob' in data) || isBoundedString(data.dob, 0, 20))
+        && (!('age' in data) || (data.age is number && data.age >= 0 && data.age <= 130))
+        && (!('heightCm' in data) || (data.heightCm is number && data.heightCm >= 30 && data.heightCm <= 280))
+        && (!('weightKg' in data) || (data.weightKg is number && data.weightKg >= 1 && data.weightKg <= 400))
+        && (!('bloodGroup' in data) || isBoundedString(data.bloodGroup, 0, 12))
+        && (!('allergies' in data) || isBoundedStringList(data.allergies, 30, 80))
+        && (!('existingConditions' in data) || isBoundedStringList(data.existingConditions, 30, 100))
+        && (!('previousSurgeries' in data) || isBoundedStringList(data.previousSurgeries, 30, 120))
+        && (!('dailyActivities' in data) || isBoundedString(data.dailyActivities, 0, 500))
+        && (!('emergencyContactName' in data) || isBoundedString(data.emergencyContactName, 0, 120))
+        && (!('emergencyContactPhone' in data) || isBoundedString(data.emergencyContactPhone, 0, 40))
+        && (!('targetRestingHrMin' in data) || (data.targetRestingHrMin is number && data.targetRestingHrMin >= 30 && data.targetRestingHrMin <= 140))
+        && (!('targetRestingHrMax' in data) || (data.targetRestingHrMax is number && data.targetRestingHrMax >= 40 && data.targetRestingHrMax <= 180))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidSmartwatchConnection(data, uid) {
+      return data.keys().hasAll(['uid', 'provider', 'deviceName', 'status', 'supportedMetrics', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'provider', 'deviceName', 'manufacturer', 'status',
+          'supportedMetrics', 'lastSyncAt', 'syncNotes', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && data.provider in ['google_health_connect', 'apple_healthkit', 'fitbit_web_api', 'garmin_connect', 'withings', 'web_bluetooth_hr']
+        && isBoundedString(data.deviceName, 1, 120)
+        && (!('manufacturer' in data) || isBoundedString(data.manufacturer, 0, 80))
+        && data.status in ['connected', 'disconnected', 'pending_configuration', 'sync_error']
+        && isBoundedStringList(data.supportedMetrics, 20, 48)
+        && (!('lastSyncAt' in data) || isBoundedString(data.lastSyncAt, 0, 64))
+        && (!('syncNotes' in data) || isBoundedString(data.syncNotes, 0, 400))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidHealthMeasurement(data, uid) {
+      return data.keys().hasAll(['uid', 'source', 'metricType', 'value', 'unit', 'activityState', 'rangeStatus', 'recordedAt', 'createdAt'])
+        && data.keys().hasOnly([
+          'uid', 'connectionId', 'source', 'metricType', 'value', 'unit',
+          'activityState', 'rangeStatus', 'rangeNote', 'recordedAt', 'createdAt'
+        ])
+        && data.uid == uid
+        && (!('connectionId' in data) || isBoundedString(data.connectionId, 0, 128))
+        && isBoundedString(data.source, 1, 120)
+        && data.metricType in [
+          'heart_rate', 'resting_heart_rate', 'spo2', 'steps', 'calories',
+          'sleep_duration', 'sleep_quality', 'exercise_duration', 'ecg_summary',
+          'blood_pressure_systolic', 'blood_pressure_diastolic'
+        ]
+        && data.value is number
+        && isBoundedString(data.unit, 1, 32)
+        && data.activityState in ['resting', 'active', 'sleeping', 'unknown']
+        && data.rangeStatus in ['within_expected', 'outside_expected', 'requires_attention']
+        && (!('rangeNote' in data) || isBoundedString(data.rangeNote, 0, 400))
+        && isBoundedString(data.recordedAt, 4, 64)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidMedicalReport(data, uid) {
+      return data.keys().hasAll(['uid', 'patientId', 'title', 'category', 'reportDate', 'extractedSummary', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'patientId', 'title', 'category', 'reportDate', 'labName',
+          'fileName', 'mimeType', 'extractedSummary', 'keyValues',
+          'aiExplanation', 'trendComparison', 'followUpSuggestion',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isBoundedString(data.patientId, 1, 32)
+        && isBoundedString(data.title, 1, 160)
+        && data.category in [
+          'Blood Tests', 'Haemoglobin', 'Sugar Tests', 'Lipid Profile',
+          'Thyroid Tests', 'Scans and X-rays', 'Prescriptions', 'General Checkups', 'Other Reports'
+        ]
+        && isBoundedString(data.reportDate, 4, 32)
+        && (!('labName' in data) || isBoundedString(data.labName, 0, 120))
+        && (!('fileName' in data) || isBoundedString(data.fileName, 0, 180))
+        && (!('mimeType' in data) || isBoundedString(data.mimeType, 0, 80))
+        && isBoundedString(data.extractedSummary, 1, 4000)
+        && (!('keyValues' in data) || (data.keyValues is list && data.keyValues.size() <= 40 && (data.keyValues.size() == 0 || data.keyValues[0] is map)))
+        && (!('aiExplanation' in data) || isBoundedString(data.aiExplanation, 0, 5000))
+        && (!('trendComparison' in data) || isBoundedString(data.trendComparison, 0, 2000))
+        && (!('followUpSuggestion' in data) || isBoundedString(data.followUpSuggestion, 0, 1000))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidPrescription(data, uid) {
+      return data.keys().hasAll(['uid', 'medicineName', 'dosage', 'frequency', 'prescriptionStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'medicineName', 'dosage', 'frequency', 'duration',
+          'prescribedFor', 'prescribedBy', 'prescribedDate', 'prescriptionStatus',
+          'linkedReportId', 'instructions', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isBoundedString(data.medicineName, 1, 160)
+        && isBoundedString(data.dosage, 1, 80)
+        && isBoundedString(data.frequency, 1, 120)
+        && (!('duration' in data) || isBoundedString(data.duration, 0, 80))
+        && (!('prescribedFor' in data) || isBoundedString(data.prescribedFor, 0, 200))
+        && (!('prescribedBy' in data) || isBoundedString(data.prescribedBy, 0, 120))
+        && (!('prescribedDate' in data) || isBoundedString(data.prescribedDate, 0, 32))
+        && data.prescriptionStatus in ['active', 'previous', 'discontinued', 'unknown']
+        && (!('linkedReportId' in data) || isBoundedString(data.linkedReportId, 0, 128))
+        && (!('instructions' in data) || isBoundedString(data.instructions, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicineSchedule(data, uid) {
+      return data.keys().hasAll(['uid', 'medicineName', 'dosage', 'frequency', 'scheduledTime', 'prescriptionStatus', 'reminderEnabled', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'medicineName', 'dosage', 'frequency', 'scheduledTime',
+          'startDate', 'endDate', 'instructions', 'prescriptionStatus',
+          'reminderEnabled', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isBoundedString(data.medicineName, 1, 160)
+        && isBoundedString(data.dosage, 1, 80)
+        && isBoundedString(data.frequency, 1, 120)
+        && isBoundedString(data.scheduledTime, 4, 16)
+        && (!('startDate' in data) || isBoundedString(data.startDate, 0, 32))
+        && (!('endDate' in data) || isBoundedString(data.endDate, 0, 32))
+        && (!('instructions' in data) || isBoundedString(data.instructions, 0, 500))
+        && data.prescriptionStatus in ['active', 'previous', 'discontinued', 'unknown']
+        && data.reminderEnabled is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMedicationLog(data, uid) {
+      return data.keys().hasAll(['uid', 'medicineId', 'medicineName', 'scheduledFor', 'status', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'medicineId', 'medicineName', 'scheduledFor', 'status', 'notes', 'createdAt'])
+        && data.uid == uid
+        && isBoundedString(data.medicineId, 1, 128)
+        && isBoundedString(data.medicineName, 1, 160)
+        && isBoundedString(data.scheduledFor, 4, 64)
+        && data.status in ['consumed', 'not_consumed', 'missed']
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 300))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAppointment(data, uid) {
+      return data.keys().hasAll(['uid', 'doctorName', 'appointmentDate', 'status', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'doctorName', 'specialty', 'clinicName', 'appointmentDate',
+          'appointmentTime', 'reason', 'status', 'recurringScheduleId',
+          'notes', 'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isBoundedString(data.doctorName, 1, 120)
+        && (!('specialty' in data) || isBoundedString(data.specialty, 0, 100))
+        && (!('clinicName' in data) || isBoundedString(data.clinicName, 0, 160))
+        && isBoundedString(data.appointmentDate, 4, 32)
+        && (!('appointmentTime' in data) || isBoundedString(data.appointmentTime, 0, 16))
+        && (!('reason' in data) || isBoundedString(data.reason, 0, 400))
+        && data.status in ['upcoming', 'completed', 'cancelled', 'rescheduled']
+        && (!('recurringScheduleId' in data) || isBoundedString(data.recurringScheduleId, 0, 128))
+        && (!('notes' in data) || isBoundedString(data.notes, 0, 500))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidRecurringSchedule(data, uid) {
+      return data.keys().hasAll(['uid', 'title', 'intervalMonths', 'dayOfMonth', 'nextDueDate', 'active', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'title', 'doctorName', 'specialty', 'clinicName',
+          'intervalMonths', 'dayOfMonth', 'nextDueDate', 'active',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isBoundedString(data.title, 1, 140)
+        && (!('doctorName' in data) || isBoundedString(data.doctorName, 0, 120))
+        && (!('specialty' in data) || isBoundedString(data.specialty, 0, 100))
+        && (!('clinicName' in data) || isBoundedString(data.clinicName, 0, 160))
+        && data.intervalMonths is number && data.intervalMonths >= 1 && data.intervalMonths <= 24
+        && data.dayOfMonth is number && data.dayOfMonth >= 1 && data.dayOfMonth <= 31
+        && isBoundedString(data.nextDueDate, 4, 32)
+        && data.active is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNutritionPlan(data, uid) {
+      return data.keys().hasAll(['uid', 'nutrientName', 'status', 'recommendedFoods', 'aiExplanation', 'createdAt'])
+        && data.keys().hasOnly([
+          'uid', 'nutrientName', 'latestValue', 'referenceRange', 'previousValue',
+          'status', 'recommendedFoods', 'aiExplanation', 'followUpSuggestion',
+          'previousPrescriptionNote', 'createdAt'
+        ])
+        && data.uid == uid
+        && isBoundedString(data.nutrientName, 1, 100)
+        && (!('latestValue' in data) || isBoundedString(data.latestValue, 0, 64))
+        && (!('referenceRange' in data) || isBoundedString(data.referenceRange, 0, 80))
+        && (!('previousValue' in data) || isBoundedString(data.previousValue, 0, 64))
+        && data.status in ['normal', 'low', 'high', 'insufficient_data']
+        && isBoundedStringList(data.recommendedFoods, 20, 120)
+        && isBoundedString(data.aiExplanation, 1, 3000)
+        && (!('followUpSuggestion' in data) || isBoundedString(data.followUpSuggestion, 0, 1000))
+        && (!('previousPrescriptionNote' in data) || isBoundedString(data.previousPrescriptionNote, 0, 1000))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidBillRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'hospitalName', 'serviceDescription', 'billDate', 'amount', 'currency', 'paymentStatus', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly([
+          'uid', 'hospitalName', 'serviceDescription', 'billDate',
+          'amount', 'currency', 'paymentStatus', 'receiptNumber',
+          'createdAt', 'updatedAt'
+        ])
+        && data.uid == uid
+        && isBoundedString(data.hospitalName, 1, 160)
+        && isBoundedString(data.serviceDescription, 1, 300)
+        && isBoundedString(data.billDate, 4, 32)
+        && data.amount is number && data.amount >= 0 && data.amount <= 10000000
+        && isBoundedString(data.currency, 1, 8)
+        && data.paymentStatus in ['paid', 'pending', 'overdue']
+        && (!('receiptNumber' in data) || isBoundedString(data.receiptNumber, 0, 64))
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidNotificationItem(data, uid) {
+      return data.keys().hasAll(['uid', 'type', 'title', 'message', 'severity', 'read', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'type', 'title', 'message', 'severity', 'read', 'actionRoute', 'createdAt'])
+        && data.uid == uid
+        && data.type in ['appointment', 'medicine_reminder', 'missed_medicine', 'report', 'abnormal_reading', 'device_disconnected', 'ai_insight', 'nutrition', 'emergency']
+        && isBoundedString(data.title, 1, 160)
+        && isBoundedString(data.message, 1, 600)
+        && data.severity in ['info', 'warning', 'urgent']
+        && data.read is bool
+        && (!('actionRoute' in data) || isBoundedString(data.actionRoute, 0, 64))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidEmergencyRecord(data, uid) {
+      return data.keys().hasAll(['uid', 'symptoms', 'locationShared', 'medicalSummary', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'symptoms', 'locationShared', 'medicalSummary', 'createdAt'])
+        && data.uid == uid
+        && isBoundedString(data.symptoms, 1, 1000)
+        && data.locationShared is bool
+        && isBoundedString(data.medicalSummary, 1, 3000)
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAiThreadMessage(data, uid) {
+      return data.keys().hasAll(['uid', 'role', 'content', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'role', 'content', 'sourcesUsed', 'createdAt'])
+        && data.uid == uid
+        && data.role in ['user', 'assistant']
+        && isBoundedString(data.content, 1, 8000)
+        && (!('sourcesUsed' in data) || isBoundedStringList(data.sourcesUsed, 15, 120))
+        && data.createdAt is timestamp;
+    }
+
+    function isValidAuditLog(data, uid) {
+      return data.keys().hasAll(['uid', 'action', 'resourceType', 'summary', 'createdAt'])
+        && data.keys().hasOnly(['uid', 'action', 'resourceType', 'summary', 'createdAt'])
+        && data.uid == uid
+        && isBoundedString(data.action, 1, 80)
+        && isBoundedString(data.resourceType, 1, 80)
+        && isBoundedString(data.summary, 1, 300)
+        && data.createdAt is timestamp;
+    }
+
+    // Patient Profile Root (PII isolated to owner)
+    match /patients/{uid} {
+      allow get: if isOwner(uid);
+      allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+      allow create: if isOwner(uid)
+        && isValidPatientProfile(incoming(), uid)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+      allow update: if isOwner(uid)
+        && isValidPatientProfile(incoming(), uid)
+        && incoming().uid == existing().uid
+        && incoming().patientId == existing().patientId
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'fullName', 'email', 'phone', 'dob', 'age', 'heightCm', 'weightKg',
+          'bloodGroup', 'allergies', 'existingConditions', 'previousSurgeries',
+          'dailyActivities', 'emergencyContactName', 'emergencyContactPhone',
+          'targetRestingHrMin', 'targetRestingHrMax', 'updatedAt'
+        ]);
+      allow delete: if false;
+
+      // Smartwatch Connections
+      match /smartwatchConnections/{connectionId} {
+        allow get: if isOwner(uid) && isValidId(connectionId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(connectionId)
+          && hasParentPatient(uid)
+          && isValidSmartwatchConnection(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(uid) && isValidId(connectionId)
+          && isValidSmartwatchConnection(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().provider == existing().provider
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'deviceName', 'manufacturer', 'status', 'supportedMetrics', 'lastSyncAt', 'syncNotes', 'updatedAt'
+          ]);
+        allow delete: if isOwner(uid) && isValidId(connectionId);
+      }
+
+      // Health Measurements (Append-only)
+      match /healthMeasurements/{measurementId} {
+        allow get: if isOwner(uid) && isValidId(measurementId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(measurementId)
+          && hasParentPatient(uid)
+          && isValidHealthMeasurement(incoming(), uid)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(uid) && isValidId(measurementId);
+      }
+
+      // Medical Reports
+      match /medicalReports/{reportId} {
+        allow get: if isOwner(uid) && isValidId(reportId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(reportId)
+          && hasParentPatient(uid)
+          && isValidMedicalReport(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(uid) && isValidId(reportId)
+          && isValidMedicalReport(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().patientId == existing().patientId
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'category', 'reportDate', 'labName', 'extractedSummary',
+            'keyValues', 'aiExplanation', 'trendComparison', 'followUpSuggestion', 'updatedAt'
+          ]);
+        allow delete: if isOwner(uid) && isValidId(reportId);
+      }
+
+      // Prescriptions
+      match /prescriptions/{prescriptionId} {
+        allow get: if isOwner(uid) && isValidId(prescriptionId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(prescriptionId)
+          && hasParentPatient(uid)
+          && isValidPrescription(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(uid) && isValidId(prescriptionId)
+          && isValidPrescription(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'prescriptionStatus', 'instructions', 'duration', 'linkedReportId', 'updatedAt'
+          ]);
+        allow delete: if isOwner(uid) && isValidId(prescriptionId);
+      }
+
+      // Medicine Schedules
+      match /medicines/{medicineId} {
+        allow get: if isOwner(uid) && isValidId(medicineId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(medicineId)
+          && hasParentPatient(uid)
+          && isValidMedicineSchedule(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(uid) && isValidId(medicineId)
+          && isValidMedicineSchedule(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'dosage', 'frequency', 'scheduledTime', 'startDate', 'endDate',
+            'instructions', 'prescriptionStatus', 'reminderEnabled', 'updatedAt'
+          ]);
+        allow delete: if isOwner(uid) && isValidId(medicineId);
+      }
+
+      // Medication Logs (Append-only)
+      match /medicationLogs/{logId} {
+        allow get: if isOwner(uid) && isValidId(logId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(logId)
+          && hasParentPatient(uid)
+          && isValidMedicationLog(incoming(), uid)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(uid) && isValidId(logId);
+      }
+
+      // Appointments (Terminal state locked for completed/cancelled)
+      match /appointments/{appointmentId} {
+        allow get: if isOwner(uid) && isValidId(appointmentId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(appointmentId)
+          && hasParentPatient(uid)
+          && isValidAppointment(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(uid) && isValidId(appointmentId)
+          && isValidAppointment(incoming(), uid)
+          && !(existing().status in ['completed', 'cancelled'])
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'appointmentDate', 'appointmentTime', 'status', 'notes', 'reason', 'updatedAt'
+          ]);
+        allow delete: if isOwner(uid) && isValidId(appointmentId);
+      }
+
+      // Recurring Schedules
+      match /recurringSchedules/{scheduleId} {
+        allow get: if isOwner(uid) && isValidId(scheduleId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(scheduleId)
+          && hasParentPatient(uid)
+          && isValidRecurringSchedule(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(uid) && isValidId(scheduleId)
+          && isValidRecurringSchedule(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'intervalMonths', 'dayOfMonth', 'nextDueDate', 'active', 'updatedAt'
+          ]);
+        allow delete: if isOwner(uid) && isValidId(scheduleId);
+      }
+
+      // Nutrition Plans (Append-only)
+      match /nutritionPlans/{planId} {
+        allow get: if isOwner(uid) && isValidId(planId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(planId)
+          && hasParentPatient(uid)
+          && isValidNutritionPlan(incoming(), uid)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(uid) && isValidId(planId);
+      }
+
+      // Bills (Terminal state locked when paid)
+      match /bills/{billId} {
+        allow get: if isOwner(uid) && isValidId(billId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(billId)
+          && hasParentPatient(uid)
+          && isValidBillRecord(incoming(), uid)
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time;
+        allow update: if isOwner(uid) && isValidId(billId)
+          && isValidBillRecord(incoming(), uid)
+          && existing().paymentStatus != 'paid'
+          && incoming().uid == existing().uid
+          && incoming().amount == existing().amount
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly([
+            'paymentStatus', 'receiptNumber', 'updatedAt'
+          ]);
+        allow delete: if isOwner(uid) && isValidId(billId);
+      }
+
+      // Notifications
+      match /notifications/{notificationId} {
+        allow get: if isOwner(uid) && isValidId(notificationId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(notificationId)
+          && hasParentPatient(uid)
+          && isValidNotificationItem(incoming(), uid)
+          && incoming().createdAt == request.time;
+        allow update: if isOwner(uid) && isValidId(notificationId)
+          && isValidNotificationItem(incoming(), uid)
+          && incoming().uid == existing().uid
+          && incoming().createdAt == existing().createdAt
+          && incoming().diff(existing()).affectedKeys().hasOnly(['read']);
+        allow delete: if isOwner(uid) && isValidId(notificationId);
+      }
+
+      // Emergency Records (Append-only)
+      match /emergencyRecords/{recordId} {
+        allow get: if isOwner(uid) && isValidId(recordId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(recordId)
+          && hasParentPatient(uid)
+          && isValidEmergencyRecord(incoming(), uid)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if false;
+      }
+
+      // AI Thread Messages (Append-only)
+      match /aiThreads/{messageId} {
+        allow get: if isOwner(uid) && isValidId(messageId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(messageId)
+          && hasParentPatient(uid)
+          && isValidAiThreadMessage(incoming(), uid)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if isOwner(uid) && isValidId(messageId);
+      }
+
+      // Audit Logs (Immutable Append-only)
+      match /auditLogs/{logId} {
+        allow get: if isOwner(uid) && isValidId(logId) && existing().uid == request.auth.uid;
+        allow list: if isOwner(uid) && resource.data.uid == request.auth.uid;
+        allow create: if isOwner(uid) && isValidId(logId)
+          && hasParentPatient(uid)
+          && isValidAuditLog(incoming(), uid)
+          && incoming().createdAt == request.time;
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+  }
+}

@@ -1,0 +1,101 @@
+/**
+ * Adversarial Security Test Suite for HealthCare AI Firestore Rules
+ * Verifies the "Dirty Dozen" payloads defined in security_spec.md.
+ * Intended for execution with @firebase/rules-unit-testing against the Firebase Emulator.
+ */
+export const DIRTY_DOZEN_PAYLOADS = [
+  {
+    name: '1. Cross-User Profile Read',
+    actorUid: 'userB',
+    targetPath: 'patients/userA',
+    operation: 'get',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '2. UID Spoofing on Create',
+    actorUid: 'userA',
+    targetPath: 'patients/userA/medicalReports/r1',
+    operation: 'create',
+    payload: { uid: 'userB', patientId: 'HC-1234', title: 'CBC', category: 'Blood Tests', reportDate: '2026-12-17', extractedSummary: 'Test' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '3. Shadow Field Injection',
+    actorUid: 'userA',
+    targetPath: 'patients/userA',
+    operation: 'create',
+    payload: { uid: 'userA', patientId: 'HC-1234', fullName: 'Test', email: 'a@b.com', isAdmin: true },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '4. Unverified Email Write',
+    actorUid: 'userA',
+    emailVerified: false,
+    targetPath: 'patients/userA',
+    operation: 'create',
+    payload: { uid: 'userA', patientId: 'HC-1234', fullName: 'Test', email: 'a@b.com' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '5. Invalid Document ID Poisoning',
+    actorUid: 'userA',
+    targetPath: 'patients/userA/medicines/bad$id',
+    operation: 'create',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '6. Client-Forged Timestamp',
+    actorUid: 'userA',
+    targetPath: 'patients/userA/healthMeasurements/m1',
+    operation: 'create',
+    payload: { createdAt: new Date('2020-01-01T00:00:00Z') },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '7. Immutable Field Tampering',
+    actorUid: 'userA',
+    targetPath: 'patients/userA',
+    operation: 'update',
+    payload: { patientId: 'HC-SPOOFED' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '8. Terminal State Bypass on Paid Bill',
+    actorUid: 'userA',
+    targetPath: 'patients/userA/bills/b1',
+    operation: 'update',
+    payload: { paymentStatus: 'pending', amount: 1 },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '9. Array Flood / Type Mismatch',
+    actorUid: 'userA',
+    targetPath: 'patients/userA',
+    operation: 'update',
+    payload: { allergies: [12345] },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '10. Blanket List Query Cross-User',
+    actorUid: 'userB',
+    targetPath: 'patients/userA/prescriptions',
+    operation: 'list',
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '11. Audit Log Tampering',
+    actorUid: 'userA',
+    targetPath: 'patients/userA/auditLogs/log1',
+    operation: 'update',
+    payload: { summary: 'tampered' },
+    expected: 'PERMISSION_DENIED',
+  },
+  {
+    name: '12. Oversized String Poisoning',
+    actorUid: 'userA',
+    targetPath: 'patients/userA',
+    operation: 'update',
+    payload: { fullName: 'A'.repeat(50000) },
+    expected: 'PERMISSION_DENIED',
+  },
+];

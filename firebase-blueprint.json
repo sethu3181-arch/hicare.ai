@@ -1,0 +1,461 @@
+{
+  "entities": {
+    "PatientProfile": {
+      "title": "PatientProfile",
+      "description": "Private patient medical identity and demographics isolated to owner UID.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "patientId": { "type": "string", "minLength": 4, "maxLength": 32, "pattern": "^HC-[A-Z0-9\\-]+$" },
+        "fullName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "email": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "dob": { "type": "string", "maxLength": 20 },
+        "age": { "type": "number" },
+        "heightCm": { "type": "number" },
+        "weightKg": { "type": "number" },
+        "bloodGroup": { "type": "string", "maxLength": 12 },
+        "allergies": { "type": "array" },
+        "existingConditions": { "type": "array" },
+        "previousSurgeries": { "type": "array" },
+        "dailyActivities": { "type": "string", "maxLength": 500 },
+        "emergencyContactName": { "type": "string", "maxLength": 120 },
+        "emergencyContactPhone": { "type": "string", "maxLength": 40 },
+        "targetRestingHrMin": { "type": "number" },
+        "targetRestingHrMax": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "patientId", "fullName", "email", "createdAt", "updatedAt"]
+    },
+    "SmartwatchConnection": {
+      "title": "SmartwatchConnection",
+      "description": "Authorized wearable device or health platform connector metadata.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "provider": { "type": "string", "enum": ["google_health_connect", "apple_healthkit", "fitbit_web_api", "garmin_connect", "withings", "web_bluetooth_hr"] },
+        "deviceName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "manufacturer": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["connected", "disconnected", "pending_configuration", "sync_error"] },
+        "supportedMetrics": { "type": "array" },
+        "lastSyncAt": { "type": "string", "maxLength": 64 },
+        "syncNotes": { "type": "string", "maxLength": 400 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "provider", "deviceName", "status", "supportedMetrics", "createdAt", "updatedAt"]
+    },
+    "HealthMeasurement": {
+      "title": "HealthMeasurement",
+      "description": "Timestamped physiological measurement from a connected wearable or verified log.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "connectionId": { "type": "string", "maxLength": 128 },
+        "source": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "metricType": { "type": "string", "enum": ["heart_rate", "resting_heart_rate", "spo2", "steps", "calories", "sleep_duration", "sleep_quality", "exercise_duration", "ecg_summary", "blood_pressure_systolic", "blood_pressure_diastolic"] },
+        "value": { "type": "number" },
+        "unit": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "activityState": { "type": "string", "enum": ["resting", "active", "sleeping", "unknown"] },
+        "rangeStatus": { "type": "string", "enum": ["within_expected", "outside_expected", "requires_attention"] },
+        "rangeNote": { "type": "string", "maxLength": 400 },
+        "recordedAt": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "source", "metricType", "value", "unit", "activityState", "rangeStatus", "recordedAt", "createdAt"]
+    },
+    "MedicalReport": {
+      "title": "MedicalReport",
+      "description": "Uploaded medical report metadata and Gemini AI extracted clinical analysis.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "patientId": { "type": "string", "maxLength": 32 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Blood Tests", "Haemoglobin", "Sugar Tests", "Lipid Profile", "Thyroid Tests", "Scans and X-rays", "Prescriptions", "General Checkups", "Other Reports"] },
+        "reportDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "labName": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "extractedSummary": { "type": "string", "maxLength": 4000 },
+        "keyValues": { "type": "array" },
+        "aiExplanation": { "type": "string", "maxLength": 5000 },
+        "trendComparison": { "type": "string", "maxLength": 2000 },
+        "followUpSuggestion": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "patientId", "title", "category", "reportDate", "extractedSummary", "createdAt", "updatedAt"]
+    },
+    "Prescription": {
+      "title": "Prescription",
+      "description": "Doctor-prescribed medication record extracted from prescriptions or entered by patient.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "medicineName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dosage": { "type": "string", "maxLength": 80 },
+        "frequency": { "type": "string", "maxLength": 120 },
+        "duration": { "type": "string", "maxLength": 80 },
+        "prescribedFor": { "type": "string", "maxLength": 200 },
+        "prescribedBy": { "type": "string", "maxLength": 120 },
+        "prescribedDate": { "type": "string", "maxLength": 32 },
+        "prescriptionStatus": { "type": "string", "enum": ["active", "previous", "discontinued", "unknown"] },
+        "linkedReportId": { "type": "string", "maxLength": 128 },
+        "instructions": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "medicineName", "dosage", "frequency", "prescriptionStatus", "createdAt", "updatedAt"]
+    },
+    "MedicineSchedule": {
+      "title": "MedicineSchedule",
+      "description": "Scheduled medication reminder configuration.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "medicineName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "dosage": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "frequency": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "scheduledTime": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "startDate": { "type": "string", "maxLength": 32 },
+        "endDate": { "type": "string", "maxLength": 32 },
+        "instructions": { "type": "string", "maxLength": 500 },
+        "prescriptionStatus": { "type": "string", "enum": ["active", "previous", "discontinued", "unknown"] },
+        "reminderEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "medicineName", "dosage", "frequency", "scheduledTime", "prescriptionStatus", "reminderEnabled", "createdAt", "updatedAt"]
+    },
+    "MedicationLog": {
+      "title": "MedicationLog",
+      "description": "Medication intake or missed-dose audit record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "medicineId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "medicineName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "scheduledFor": { "type": "string", "minLength": 4, "maxLength": 64 },
+        "status": { "type": "string", "enum": ["consumed", "not_consumed", "missed"] },
+        "notes": { "type": "string", "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "medicineId", "medicineName", "scheduledFor", "status", "createdAt"]
+    },
+    "Appointment": {
+      "title": "Appointment",
+      "description": "Patient checkup appointment and status tracking.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "doctorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 100 },
+        "clinicName": { "type": "string", "maxLength": 160 },
+        "appointmentDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "appointmentTime": { "type": "string", "maxLength": 16 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["upcoming", "completed", "cancelled", "rescheduled"] },
+        "recurringScheduleId": { "type": "string", "maxLength": 128 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "doctorName", "appointmentDate", "status", "createdAt", "updatedAt"]
+    },
+    "RecurringSchedule": {
+      "title": "RecurringSchedule",
+      "description": "Recurring checkup schedule rule for automated reminders.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 140 },
+        "doctorName": { "type": "string", "maxLength": 120 },
+        "specialty": { "type": "string", "maxLength": 100 },
+        "clinicName": { "type": "string", "maxLength": 160 },
+        "intervalMonths": { "type": "number" },
+        "dayOfMonth": { "type": "number" },
+        "nextDueDate": { "type": "string", "maxLength": 32 },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "title", "intervalMonths", "dayOfMonth", "nextDueDate", "active", "createdAt", "updatedAt"]
+    },
+    "NutritionPlan": {
+      "title": "NutritionPlan",
+      "description": "AI-generated personalized nutrition analysis grounded in patient reports and allergies.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "nutrientName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "latestValue": { "type": "string", "maxLength": 64 },
+        "referenceRange": { "type": "string", "maxLength": 80 },
+        "previousValue": { "type": "string", "maxLength": 64 },
+        "status": { "type": "string", "enum": ["normal", "low", "high", "insufficient_data"] },
+        "recommendedFoods": { "type": "array" },
+        "aiExplanation": { "type": "string", "maxLength": 3000 },
+        "followUpSuggestion": { "type": "string", "maxLength": 1000 },
+        "previousPrescriptionNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "nutrientName", "status", "recommendedFoods", "aiExplanation", "createdAt"]
+    },
+    "BillRecord": {
+      "title": "BillRecord",
+      "description": "Medical billing, partial payment deduction, and hospital receipt record.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hospitalName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "serviceDescription": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "billDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "amount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "pending", "overdue"] },
+        "receiptNumber": { "type": "string", "maxLength": 64 },
+        "lastPaymentAmount": { "type": "number" },
+        "lastPaymentDate": { "type": "string", "maxLength": 32 },
+        "paymentNotes": { "type": "string", "maxLength": 2000 },
+        "sentByHospital": { "type": "boolean" },
+        "hospitalBillRef": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "hospitalName", "serviceDescription", "billDate", "amount", "currency", "paymentStatus", "createdAt", "updatedAt"]
+    },
+    "NotificationItem": {
+      "title": "NotificationItem",
+      "description": "Unified patient health notification item.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "type": { "type": "string", "enum": ["appointment", "medicine_reminder", "missed_medicine", "report", "abnormal_reading", "device_disconnected", "ai_insight", "nutrition", "emergency"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "message": { "type": "string", "minLength": 1, "maxLength": 600 },
+        "severity": { "type": "string", "enum": ["info", "warning", "urgent"] },
+        "read": { "type": "boolean" },
+        "actionRoute": { "type": "string", "maxLength": 64 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "type", "title", "message", "severity", "read", "createdAt"]
+    },
+    "EmergencyRecord": {
+      "title": "EmergencyRecord",
+      "description": "Emergency assistance triage log and prepared responder summary.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "symptoms": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "locationShared": { "type": "boolean" },
+        "medicalSummary": { "type": "string", "maxLength": 3000 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "symptoms", "locationShared", "medicalSummary", "createdAt"]
+    },
+    "AiThreadMessage": {
+      "title": "AiThreadMessage",
+      "description": "Personal Health AI agent conversation message.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "role": { "type": "string", "enum": ["user", "assistant"] },
+        "content": { "type": "string", "minLength": 1, "maxLength": 8000 },
+        "sourcesUsed": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "role", "content", "createdAt"]
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable security audit event for sensitive patient record operations.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "action": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "resourceType": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "action", "resourceType", "summary", "createdAt"]
+    },
+    "HospitalDirectory": {
+      "title": "HospitalDirectory",
+      "description": "Verified clinic or hospital listing searchable by patients for appointments and calling.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hospitalName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "facilityType": { "type": "string", "enum": ["Hospital", "Clinic", "Multi-Specialty Clinic", "Diagnostic Lab"] },
+        "registrationNumber": { "type": "string", "minLength": 4, "maxLength": 80 },
+        "directorName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "phone": { "type": "string", "minLength": 5, "maxLength": 40 },
+        "city": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "address": { "type": "string", "minLength": 4, "maxLength": 240 },
+        "specialties": { "type": "array" },
+        "verified": { "type": "boolean" },
+        "verificationSummary": { "type": "string", "minLength": 1, "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "hospitalName", "facilityType", "registrationNumber", "directorName", "phone", "city", "address", "specialties", "verified", "verificationSummary", "createdAt", "updatedAt"]
+    },
+    "HospitalAppointmentRequest": {
+      "title": "HospitalAppointmentRequest",
+      "description": "Appointment request sent by a patient to a verified hospital/clinic for acceptance.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hospitalOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hospitalName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "hospitalPhone": { "type": "string", "maxLength": 40 },
+        "patientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "patientPhone": { "type": "string", "maxLength": 40 },
+        "requestedDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "requestedTime": { "type": "string", "maxLength": 16 },
+        "doctorName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "reason": { "type": "string", "maxLength": 400 },
+        "status": { "type": "string", "enum": ["pending", "accepted", "declined", "completed"] },
+        "hospitalNote": { "type": "string", "maxLength": 500 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "hospitalOwnerUid", "hospitalName", "patientUid", "patientId", "patientName", "patientPhone", "requestedDate", "requestedTime", "doctorName", "status", "createdAt", "updatedAt"]
+    },
+    "SharedClinicalReport": {
+      "title": "SharedClinicalReport",
+      "description": "Categorized medical test file uploaded by a verified clinic/hospital directly for a selected patient.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hospitalOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hospitalName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "patientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "title": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "category": { "type": "string", "enum": ["Blood Tests", "Haemoglobin", "Sugar Tests", "Lipid Profile", "Thyroid Tests", "Scans and X-rays", "Prescriptions", "General Checkups", "Other Reports"] },
+        "reportDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "labName": { "type": "string", "maxLength": 120 },
+        "fileName": { "type": "string", "maxLength": 180 },
+        "mimeType": { "type": "string", "maxLength": 80 },
+        "extractedSummary": { "type": "string", "maxLength": 4000 },
+        "keyValues": { "type": "array" },
+        "aiExplanation": { "type": "string", "maxLength": 5000 },
+        "followUpSuggestion": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "hospitalOwnerUid", "hospitalName", "patientUid", "patientId", "patientName", "title", "category", "reportDate", "extractedSummary", "createdAt", "updatedAt"]
+    },
+    "SharedHospitalBill": {
+      "title": "SharedHospitalBill",
+      "description": "Hospital bill and payment receipt shared between a clinic and selected patient with balance deductions.",
+      "type": "object",
+      "properties": {
+        "hospitalId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hospitalOwnerUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "hospitalName": { "type": "string", "minLength": 1, "maxLength": 160 },
+        "patientUid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "patientId": { "type": "string", "minLength": 1, "maxLength": 32 },
+        "patientName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "serviceDescription": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "billDate": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "amount": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "currency": { "type": "string", "maxLength": 8 },
+        "paymentStatus": { "type": "string", "enum": ["paid", "partial", "pending", "overdue"] },
+        "receiptNumber": { "type": "string", "maxLength": 64 },
+        "lastPaymentAmount": { "type": "number" },
+        "lastPaymentDate": { "type": "string", "maxLength": 32 },
+        "paymentNotes": { "type": "string", "maxLength": 2000 },
+        "hospitalBillRef": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["hospitalId", "hospitalOwnerUid", "hospitalName", "patientUid", "patientId", "patientName", "serviceDescription", "billDate", "amount", "amountPaid", "currency", "paymentStatus", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/patients/{uid}": {
+      "schema": { "$ref": "#/entities/PatientProfile" },
+      "description": "Patient identity and medical profile strictly isolated to owner UID."
+    },
+    "/patients/{uid}/smartwatchConnections/{connectionId}": {
+      "schema": { "$ref": "#/entities/SmartwatchConnection" },
+      "description": "Connected wearable devices and platform integrations."
+    },
+    "/patients/{uid}/healthMeasurements/{measurementId}": {
+      "schema": { "$ref": "#/entities/HealthMeasurement" },
+      "description": "Timestamped wearable and verified physiological measurements."
+    },
+    "/patients/{uid}/medicalReports/{reportId}": {
+      "schema": { "$ref": "#/entities/MedicalReport" },
+      "description": "Uploaded medical reports and AI clinical extraction."
+    },
+    "/patients/{uid}/prescriptions/{prescriptionId}": {
+      "schema": { "$ref": "#/entities/Prescription" },
+      "description": "Doctor-prescribed medicines and prescription history."
+    },
+    "/patients/{uid}/medicines/{medicineId}": {
+      "schema": { "$ref": "#/entities/MedicineSchedule" },
+      "description": "Active medicine schedules and audible reminder rules."
+    },
+    "/patients/{uid}/medicationLogs/{logId}": {
+      "schema": { "$ref": "#/entities/MedicationLog" },
+      "description": "Consumed, not consumed, and missed medication events."
+    },
+    "/patients/{uid}/appointments/{appointmentId}": {
+      "schema": { "$ref": "#/entities/Appointment" },
+      "description": "Scheduled and historical doctor checkup appointments."
+    },
+    "/patients/{uid}/recurringSchedules/{scheduleId}": {
+      "schema": { "$ref": "#/entities/RecurringSchedule" },
+      "description": "Recurring checkup schedules and next due dates."
+    },
+    "/patients/{uid}/nutritionPlans/{planId}": {
+      "schema": { "$ref": "#/entities/NutritionPlan" },
+      "description": "Personalized nutrient and food recommendations."
+    },
+    "/patients/{uid}/bills/{billId}": {
+      "schema": { "$ref": "#/entities/BillRecord" },
+      "description": "Medical bills and payment receipts."
+    },
+    "/patients/{uid}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/NotificationItem" },
+      "description": "Unified patient health notification feed."
+    },
+    "/patients/{uid}/emergencyRecords/{recordId}": {
+      "schema": { "$ref": "#/entities/EmergencyRecord" },
+      "description": "Emergency triage summaries and logs."
+    },
+    "/patients/{uid}/aiThreads/{messageId}": {
+      "schema": { "$ref": "#/entities/AiThreadMessage" },
+      "description": "AI Personal Health Agent conversation history."
+    },
+    "/patients/{uid}/auditLogs/{logId}": {
+      "schema": { "$ref": "#/entities/AuditLog" },
+      "description": "Append-only security audit log for sensitive patient record actions."
+    },
+    "/hospitals/{hospitalId}": {
+      "schema": { "$ref": "#/entities/HospitalDirectory" },
+      "description": "Verified clinic and hospital directory searchable by patients."
+    },
+    "/hospitalAppointmentRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/HospitalAppointmentRequest" },
+      "description": "Appointment requests sent by patients to verified hospitals and clinics."
+    },
+    "/sharedClinicalReports/{reportId}": {
+      "schema": { "$ref": "#/entities/SharedClinicalReport" },
+      "description": "Categorized medical test files uploaded by verified clinics for patients."
+    },
+    "/sharedHospitalBills/{billId}": {
+      "schema": { "$ref": "#/entities/SharedHospitalBill" },
+      "description": "Shared hospital bills and partial payment receipts."
+    }
+  }
+}
